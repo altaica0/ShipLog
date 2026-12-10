@@ -57,6 +57,8 @@ mac:
 linux:
   icon: assets/icon.png
   executableName: shiplog
+  maintainer: altaica0 <363783126+altaica0@users.noreply.github.com>
+  syncDesktopName: true
   category: Utility
   artifactName: ShipLog-${version}-linux-${arch}.${ext}
   target:
