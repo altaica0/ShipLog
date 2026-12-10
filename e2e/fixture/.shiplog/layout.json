@@ -1,0 +1,13 @@
+{
+  "positions": {
+    "weather-station": { "x": -155, "y": -72 },
+    "garden-robot": { "x": -45, "y": -78 },
+    "pixel-platformer": { "x": 68, "y": -68 },
+    "chiptune-album": { "x": 158, "y": -32 },
+    "trail-guide": { "x": -145, "y": 16 },
+    "chess-engine": { "x": 132, "y": 34 },
+    "kite-photos": { "x": -118, "y": 86 },
+    "space-colony-mod": { "x": 8, "y": 88 },
+    "sourdough": { "x": 118, "y": 92 }
+  }
+}

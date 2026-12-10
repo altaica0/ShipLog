@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <!-- Teal sea tile with parchment & ink border -->
+  <rect x="0" y="0" width="16" height="16" fill="#2e2528"/>
+  <rect x="1" y="1" width="14" height="14" fill="#efe2be"/>
+  <rect x="2" y="2" width="12" height="12" fill="#26baa8"/>
+  <!-- Wave glints -->
+  <rect x="3" y="4" width="2" height="1" fill="#a2f2e4"/>
+  <rect x="11" y="3" width="1" height="1" fill="#a2f2e4"/>
+  <rect x="3" y="12" width="2" height="1" fill="#167e7c"/>
+  <rect x="11" y="12" width="2" height="1" fill="#a2f2e4"/>
+  <!-- Water shadow -->
+  <rect x="4" y="11" width="8" height="1" fill="#167e7c"/>
+  <!-- Ship outline & hull -->
+  <rect x="3" y="9" width="10" height="2" fill="#2e2528"/>
+  <rect x="4" y="10" width="8" height="2" fill="#2e2528"/>
+  <rect x="4" y="9" width="8" height="1" fill="#d8aa5b"/>
+  <rect x="5" y="10" width="6" height="1" fill="#9a5630"/>
+  <!-- Mast & billowing cream sail -->
+  <rect x="7" y="3" width="2" height="6" fill="#2e2528"/>
+  <rect x="5" y="4" width="6" height="5" fill="#2e2528"/>
+  <rect x="6" y="4" width="4" height="4" fill="#f6eedc"/>
+  <rect x="9" y="5" width="1" height="3" fill="#dcd0b6"/>
+  <!-- Gold pennant -->
+  <rect x="5" y="3" width="3" height="1" fill="#f2c44c"/>
+</svg>

@@ -1,0 +1,812 @@
+/*
+ * Everything here is drawn on one pixel grid. --u is the size of one panel pixel (2 CSS pixels on a
+ * 100% display; dpr.ts keeps it at a whole number of screen pixels on any other). Every length is a
+ * multiple of --u, and the one typeface, ShipLog Pixel, is 8u tall, so text and panel edges always land
+ * exactly on screen pixels. Colours come from the same palette as the sea (gfx/palette.ts).
+ */
+
+@font-face {
+  font-family: 'ShipLog Pixel';
+  src: url('./assets/shiplog-pixel.otf') format('opentype');
+  font-display: block;
+}
+
+:root {
+  --u: 2px;
+  --sea: #26baa8;
+  --paper: #f2e5bf;
+  --paper-hi: #fdf6dc;
+  --paper-lo: #dcc998;
+  --paper-deep: #c6ae78;
+  --field: #fbf3d6;
+  --ink: #261e2a;
+  --ink-2: #5e4a44;
+  --ink-3: #927c64;
+  --gold: #f4c648;
+  --gold-hi: #fbe08a;
+  --gold-lo: #d49a2c;
+  --red: #d2483c;
+  --red-lo: #a43038;
+  --shade: rgba(12, 62, 74, 0.42);
+  /* A one-pixel outline with the corner pixels left out, the way pixel-art frames are drawn. */
+  --frame:
+    0 calc(var(--u) * -1) 0 0 var(--ink), 0 var(--u) 0 0 var(--ink), calc(var(--u) * -1) 0 0 0 var(--ink),
+    var(--u) 0 0 0 var(--ink);
+  --drop: 0 calc(var(--u) * 4) 0 calc(var(--u) * -1) var(--shade);
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--sea);
+  color: var(--ink);
+  font-family: 'ShipLog Pixel', 'Segoe UI', system-ui, sans-serif;
+  font-size: calc(var(--u) * 8);
+  line-height: calc(var(--u) * 10);
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-synthesis: none;
+  -webkit-font-smoothing: none;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+
+button {
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.app {
+  position: relative;
+  height: 100%;
+  background: var(--sea);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.app input,
+.app textarea,
+.toast span {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: var(--u) solid var(--gold);
+  outline-offset: var(--u);
+}
+
+/* ---- The sea and the vessels on it ------------------------------------------ */
+
+.shiplog-view {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.shiplog-view.shown {
+  opacity: 1;
+  transition: opacity 0.2s steps(4);
+}
+
+.sea-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  transform-origin: 0 0;
+  image-rendering: pixelated;
+  cursor: grab;
+}
+
+.shiplog-view.panning .sea-canvas,
+.shiplog-view.panning .ship-marker,
+.shiplog-view.dragging-ship .sea-canvas,
+.shiplog-view.dragging-ship .ship-marker {
+  cursor: grabbing;
+}
+
+.ship-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* The click target over a vessel. ShipLogView moves it every frame, and shows it once it has a place. */
+.ship-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  pointer-events: auto;
+  cursor: grab;
+  text-align: left;
+}
+
+.ship-marker:hover,
+.ship-marker.selected,
+.ship-marker.carried {
+  z-index: 2;
+}
+
+.ship-marker:focus-visible {
+  outline-offset: 0;
+}
+
+/* ---- Nameplates -------------------------------------------------------------- */
+
+.plate {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: calc(var(--u) * 2);
+  display: flex;
+  flex-direction: column;
+  padding: var(--u) calc(var(--u) * 3);
+  background: var(--paper);
+  color: var(--ink);
+  white-space: nowrap;
+  box-shadow: var(--frame), var(--drop);
+}
+
+.plate-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+  height: calc(var(--u) * 10);
+}
+
+.plate-name,
+.plate-next {
+  max-width: calc(var(--u) * 120);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plate-next {
+  color: var(--ink-2);
+}
+
+.pip {
+  flex: none;
+  width: calc(var(--u) * 4);
+  height: calc(var(--u) * 4);
+  margin: 0 var(--u);
+  background: var(--c, var(--ink-3));
+  box-shadow: var(--frame);
+}
+
+.plate-stale {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.plate-tag {
+  margin: 0 calc(var(--u) * -1) 0 var(--u);
+  padding: 0 calc(var(--u) * 2);
+  background: var(--red);
+  color: #fff6e4;
+  font-weight: normal;
+  text-transform: uppercase;
+}
+
+.ship-marker:hover .plate {
+  background: var(--paper-hi);
+}
+
+.ship-marker.selected .plate {
+  background: var(--ink);
+  color: var(--paper-hi);
+  box-shadow:
+    0 calc(var(--u) * -1) 0 0 var(--gold),
+    0 var(--u) 0 0 var(--gold),
+    calc(var(--u) * -1) 0 0 0 var(--gold),
+    var(--u) 0 0 0 var(--gold),
+    var(--drop);
+}
+
+.ship-marker.selected .plate-next {
+  color: var(--paper-deep);
+}
+
+.ship-marker.selected .plate-stale {
+  color: var(--paper-deep);
+}
+
+.ship-marker.status-dropped:not(.selected) .plate {
+  background: #b9d2c4;
+  color: #4a6468;
+}
+
+/* ---- Panels ------------------------------------------------------------------ */
+
+.hud-panel {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow:
+    var(--frame),
+    var(--drop),
+    inset 0 var(--u) 0 0 var(--paper-hi),
+    inset 0 calc(var(--u) * -1) 0 0 var(--paper-lo);
+}
+
+.toolbar {
+  position: absolute;
+  top: calc(var(--u) * 7);
+  left: calc(var(--u) * 7);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  padding: calc(var(--u) * 4) calc(var(--u) * 5);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  margin-right: calc(var(--u) * 3);
+}
+
+.counts {
+  position: absolute;
+  top: calc(var(--u) * 7);
+  right: calc(var(--u) * 7);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 7);
+  height: calc(var(--u) * 22);
+  padding: 0 calc(var(--u) * 6);
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+  white-space: nowrap;
+}
+
+.dock {
+  position: absolute;
+  left: calc(var(--u) * 7);
+  bottom: calc(var(--u) * 7);
+  z-index: 7;
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--u) * 6);
+  pointer-events: none;
+}
+
+.zoom-bar {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  padding: calc(var(--u) * 4);
+  pointer-events: auto;
+}
+
+.zoom-readout {
+  min-width: calc(var(--u) * 12);
+  text-align: center;
+}
+
+.hint-bar {
+  margin-bottom: calc(var(--u) * 5);
+  padding: var(--u) calc(var(--u) * 4);
+  background: #17787e;
+  color: #d8f4e6;
+  white-space: nowrap;
+  box-shadow:
+    0 calc(var(--u) * -1) 0 0 #17787e,
+    0 var(--u) 0 0 #17787e,
+    calc(var(--u) * -1) 0 0 0 #17787e,
+    var(--u) 0 0 0 #17787e;
+}
+
+.minimap-wrap {
+  position: absolute;
+  right: calc(var(--u) * 7);
+  bottom: calc(var(--u) * 7);
+  z-index: 7;
+  padding: calc(var(--u) * 3);
+}
+
+.minimap {
+  display: block;
+  image-rendering: pixelated;
+  cursor: pointer;
+  box-shadow: var(--frame);
+}
+
+.details-open .counts,
+.details-open .minimap-wrap {
+  right: calc(var(--u) * 213);
+}
+
+/* With the panel open there's less room, so the counts keep their colours and drop their words. */
+.details-open .counts {
+  gap: calc(var(--u) * 5);
+}
+
+.details-open .count-label {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .hint-bar {
+    display: none;
+  }
+  .details-open .minimap-wrap {
+    display: none;
+  }
+}
+
+/* ---- Buttons ----------------------------------------------------------------- */
+
+.btn,
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  height: calc(var(--u) * 14);
+  padding: 0 calc(var(--u) * 5);
+  border: 0;
+  background: var(--field);
+  white-space: nowrap;
+  box-shadow:
+    var(--frame),
+    inset 0 calc(var(--u) * -2) 0 0 var(--paper-lo);
+}
+
+.btn:hover:not(:disabled),
+.seg button:hover:not(.on) {
+  background: #fffbe8;
+}
+
+.btn:active:not(:disabled) {
+  background: var(--paper-lo);
+  box-shadow:
+    var(--frame),
+    inset 0 calc(var(--u) * 2) 0 0 var(--paper-deep);
+}
+
+.btn:disabled {
+  color: var(--ink-3);
+  cursor: default;
+  background: var(--paper);
+  box-shadow:
+    0 calc(var(--u) * -1) 0 0 var(--ink-3),
+    0 var(--u) 0 0 var(--ink-3),
+    calc(var(--u) * -1) 0 0 0 var(--ink-3),
+    var(--u) 0 0 0 var(--ink-3);
+}
+
+.btn.primary {
+  background: var(--gold);
+  box-shadow:
+    var(--frame),
+    inset 0 calc(var(--u) * 2) 0 0 var(--gold-hi),
+    inset 0 calc(var(--u) * -2) 0 0 var(--gold-lo);
+}
+
+.btn.primary:hover {
+  background: #f9d466;
+}
+
+.btn.primary:active {
+  background: var(--gold-lo);
+  box-shadow:
+    var(--frame),
+    inset 0 calc(var(--u) * 2) 0 0 #b07c24;
+}
+
+.btn.quiet {
+  background: var(--paper);
+  color: var(--ink-2);
+}
+
+.btn.square {
+  justify-content: center;
+  width: calc(var(--u) * 14);
+  padding: 0;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--u) * 14);
+  height: calc(var(--u) * 14);
+  padding: 0;
+  border: 0;
+  background: var(--paper);
+  box-shadow:
+    var(--frame),
+    inset 0 calc(var(--u) * -2) 0 0 var(--paper-lo);
+}
+
+.icon-btn:hover {
+  background: var(--paper-hi);
+}
+
+.icon-btn:active {
+  background: var(--paper-lo);
+  box-shadow:
+    var(--frame),
+    inset 0 calc(var(--u) * 2) 0 0 var(--paper-deep);
+}
+
+.text-btn {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow: 0 var(--u) 0 0 var(--paper-deep);
+}
+
+.text-btn:hover {
+  color: var(--ink);
+  box-shadow: 0 var(--u) 0 0 var(--ink);
+}
+
+.danger-btn {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--red-lo);
+  white-space: nowrap;
+  box-shadow: 0 var(--u) 0 0 #e0a48c;
+}
+
+.danger-btn:hover {
+  color: var(--red);
+  box-shadow: 0 var(--u) 0 0 var(--red);
+}
+
+/* ---- Details panel ----------------------------------------------------------- */
+
+.details {
+  position: absolute;
+  top: calc(var(--u) * 7);
+  right: calc(var(--u) * 7);
+  bottom: calc(var(--u) * 7);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--u) * 200);
+  padding: calc(var(--u) * 4);
+  animation: slide-in 0.16s steps(4);
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(calc(var(--u) * 16));
+    opacity: 0;
+  }
+}
+
+.details-banner {
+  position: relative;
+  flex: none;
+  height: calc(var(--u) * 48);
+  margin-bottom: calc(var(--u) * 5);
+  box-shadow: var(--frame);
+}
+
+.details-banner .vessel-icon {
+  display: block;
+}
+
+.vessel-icon {
+  image-rendering: pixelated;
+}
+
+.details-banner .icon-btn {
+  position: absolute;
+  top: calc(var(--u) * 3);
+  right: calc(var(--u) * 3);
+}
+
+.details-title,
+.details input,
+.details textarea,
+.draft input {
+  display: block;
+  width: 100%;
+  padding: calc(var(--u) * 2) calc(var(--u) * 4);
+  border: 0;
+  border-radius: 0;
+  background: var(--field);
+  line-height: calc(var(--u) * 10);
+  box-shadow:
+    var(--frame),
+    inset 0 calc(var(--u) * 2) 0 0 #e9dcb4;
+}
+
+.details input,
+.draft input {
+  height: calc(var(--u) * 14);
+  padding-top: calc(var(--u) * 3);
+  padding-bottom: var(--u);
+}
+
+.details input:focus,
+.details textarea:focus,
+.draft input:focus {
+  background: #fffbe8;
+  outline: var(--u) solid var(--gold);
+  outline-offset: var(--u);
+}
+
+.details input::placeholder,
+.details textarea::placeholder,
+.draft input::placeholder {
+  color: var(--ink-3);
+}
+
+.details-meta {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  flex: none;
+  margin: calc(var(--u) * 4) var(--u) 0;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.stale-label {
+  padding: 0 calc(var(--u) * 2);
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.details-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 calc(var(--u) * -4);
+  padding: 0 calc(var(--u) * 4) calc(var(--u) * 2);
+  overflow-y: auto;
+}
+
+.details-body section {
+  flex: none;
+  margin-top: calc(var(--u) * 6);
+}
+
+.details h3 {
+  margin: 0 var(--u) calc(var(--u) * 3);
+  color: var(--ink-3);
+  font-size: inherit;
+  font-weight: normal;
+  text-transform: uppercase;
+}
+
+.seg {
+  display: grid;
+  gap: calc(var(--u) * 3);
+}
+
+.seg button {
+  justify-content: flex-start;
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.seg button.on {
+  background: var(--ink);
+  color: var(--paper-hi);
+  box-shadow:
+    var(--frame),
+    inset 0 calc(var(--u) * 2) 0 0 #4a3c48;
+}
+
+.stage-seg {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.stage-seg button {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  height: calc(var(--u) * 58);
+  padding: 0 0 calc(var(--u) * 3);
+  background: #3cc4b0;
+  color: var(--ink);
+  box-shadow: var(--frame);
+}
+
+.stage-seg button:hover:not(.on) {
+  background: #5cd7c1;
+}
+
+.stage-seg button span {
+  padding: 0 calc(var(--u) * 3);
+  background: var(--paper);
+  box-shadow: var(--frame);
+}
+
+.stage-seg button.on {
+  background: #26baa8;
+  box-shadow:
+    0 calc(var(--u) * -1) 0 0 var(--ink),
+    0 var(--u) 0 0 var(--ink),
+    calc(var(--u) * -1) 0 0 0 var(--ink),
+    var(--u) 0 0 0 var(--ink),
+    inset 0 0 0 calc(var(--u) * 2) var(--gold);
+}
+
+.stage-seg button.on span {
+  background: var(--gold);
+}
+
+.status-seg {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.status-seg button {
+  gap: calc(var(--u) * 3);
+  padding: 0 calc(var(--u) * 4);
+}
+
+.notes-section {
+  display: flex;
+  flex: 1 0 calc(var(--u) * 60) !important;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.details textarea {
+  flex: 1;
+  min-height: calc(var(--u) * 44);
+  resize: none;
+  line-height: calc(var(--u) * 11);
+  /* Four spaces of ShipLog Pixel: 12u, so indents stay on the pixel grid. */
+  tab-size: 4;
+}
+
+.details-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--u) * 6);
+  flex: none;
+  min-width: 0;
+  padding: calc(var(--u) * 5) var(--u) var(--u);
+}
+
+/* Scrollbars, drawn like the rest. */
+.details ::-webkit-scrollbar,
+.details-body::-webkit-scrollbar {
+  width: calc(var(--u) * 5);
+}
+
+.details ::-webkit-scrollbar-track,
+.details-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.details ::-webkit-scrollbar-thumb,
+.details-body::-webkit-scrollbar-thumb {
+  background: var(--paper-deep);
+  border: var(--u) solid var(--field);
+}
+
+.details-body::-webkit-scrollbar-thumb {
+  border-color: var(--paper);
+}
+
+/* ---- Naming a new project ---------------------------------------------------- */
+
+.draft {
+  position: absolute;
+  z-index: 12;
+  width: calc(var(--u) * 120);
+  margin: calc(var(--u) * -14) 0 0 calc(var(--u) * -60);
+  padding: calc(var(--u) * 4);
+  background: var(--paper);
+  box-shadow:
+    var(--frame),
+    var(--drop),
+    inset 0 var(--u) 0 0 var(--paper-hi),
+    inset 0 calc(var(--u) * -1) 0 0 var(--paper-lo);
+  animation: pop 0.12s steps(3);
+}
+
+@keyframes pop {
+  from {
+    transform: translateY(calc(var(--u) * 4));
+    opacity: 0;
+  }
+}
+
+.draft-hint {
+  margin: calc(var(--u) * 4) var(--u) 0;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* ---- Empty state and messages ------------------------------------------------ */
+
+.empty-state {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.empty-card {
+  width: calc(var(--u) * 170);
+  padding: calc(var(--u) * 6) calc(var(--u) * 8);
+}
+
+.empty-state-title {
+  margin-bottom: calc(var(--u) * 4);
+  text-transform: uppercase;
+}
+
+.toast {
+  position: absolute;
+  top: calc(var(--u) * 36);
+  left: calc(var(--u) * 7);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  max-width: calc(100% - var(--u) * 14);
+  padding: calc(var(--u) * 4) calc(var(--u) * 4) calc(var(--u) * 4) calc(var(--u) * 6);
+  background: var(--red-lo);
+  color: #fff6e4;
+  box-shadow: var(--frame), var(--drop);
+}
+
+.toast .icon-btn {
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .details,
+  .draft,
+  .shiplog-view.shown {
+    animation: none;
+    transition: none;
+  }
+}
